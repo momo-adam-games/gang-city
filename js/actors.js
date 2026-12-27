@@ -174,7 +174,7 @@
   G.spawnPeds = function (W) {
     var list = [];
     W.blocks.forEach(function (blk) {
-      var n = 4 + Math.floor(Math.random() * 4);
+      var n = 6 + Math.floor(Math.random() * 4);
       if (blk.type === 'park') n += 2;
       for (var i = 0; i < n; i++) {
         var p = {
