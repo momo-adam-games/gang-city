@@ -174,7 +174,7 @@
   function startGame() {
     $('start').classList.add('hide');
     started = true; paused = false;
-    flash('يلا بينا — معاك ٥٠ جنيه', 'good');
+    flash('يلا بينا — معاك 50 جنيه', 'good');
     setTimeout(save, 400);
   }
 
@@ -370,7 +370,7 @@
     player.x = S.hq ? G.blockRect(1, 2).x + 100 : W.start.x;
     player.y = S.hq ? G.blockRect(1, 2).y + 40 : W.start.y;
     for (var i = 0; i < police.length; i++) { police[i].mode = 'patrol'; G.respawnTraffic(police[i], true); police[i].w = 27; police[i].h = 13; }
-    flash('اتقبض عليك — غرامة ' + fine + ' ج.م', 'bad');
+    flash('اتقبض عليك — غرامة ' + fine + ' جنيه', 'bad');
     save();
   }
 
@@ -379,7 +379,7 @@
     S.money -= fee; S.health = 100; S.wanted = 0;
     if (player.car) { player.car.dead = true; player.car = null; }
     player.x = W.start.x; player.y = W.start.y;
-    flash('روحت المستشفى — دفعت ' + fee + ' ج.م', 'bad');
+    flash('روحت المستشفى — دفعت ' + fee + ' جنيه', 'bad');
     save();
   }
 
@@ -399,10 +399,10 @@
     if (nearest && input.action) {
       if (nearest.type === 'wash') {
         S.washHold += dt / 3.2;
-        if (S.washHold >= 1) { S.washHold = 0; S.money += 35; S.jobsDone++; flash('+٣٥ ج.م — غسلت عربية', 'good'); save(); }
+        if (S.washHold >= 1) { S.washHold = 0; S.money += 35; S.jobsDone++; flash('+35 جنيه — غسلت عربية', 'good'); save(); }
       } else if (nearest.type === 'unload') {
         S.unloadHold += dt / 4.0;
-        if (S.unloadHold >= 1) { S.unloadHold = 0; S.money += 45; S.jobsDone++; flash('+٤٥ ج.م — نزّلت بضاعة', 'good'); save(); }
+        if (S.unloadHold >= 1) { S.unloadHold = 0; S.money += 45; S.jobsDone++; flash('+45 جنيه — نزّلت بضاعة', 'good'); save(); }
       }
     } else {
       S.washHold = 0; S.unloadHold = 0;
@@ -417,9 +417,9 @@
     if (player.car) {
       var sp = W.spots.chop;
       if (d2(px, py, sp.x, sp.y) < sp.r * sp.r) {
-        return { type: 'sell', label: 'بيع العربية', spot: sp };
+        return { type: 'sell', label: 'بيع العربية', short: 'بيع', spot: sp };
       }
-      return { type: 'exit', label: 'انزل' };
+      return { type: 'exit', label: 'انزل العربية', short: 'انزل' };
     }
 
     /* parked cars */
@@ -427,26 +427,26 @@
       var c = parked[i];
       if (c.taken) continue;
       var d = d2(px, py, c.x, c.y);
-      if (d < 34 * 34 && d < bd) { bd = d; best = { type: 'enter', label: 'اركب العربية', car: c }; }
+      if (d < 34 * 34 && d < bd) { bd = d; best = { type: 'enter', label: 'اركب العربية', short: 'اركب', car: c }; }
     }
 
     if (!S.hq) {
       var hq = W.spots.hq;
-      if (d2(px, py, hq.x, hq.y) < hq.r * hq.r && 34 * 34 < bd) { bd = 34 * 34; best = { type: 'buyhq', label: 'اشترى المقر' }; }
+      if (d2(px, py, hq.x, hq.y) < hq.r * hq.r && 34 * 34 < bd) { bd = 34 * 34; best = { type: 'buyhq', label: 'اشترى المقر بـ700', short: 'اشترى' }; }
     }
 
     var dl = W.spots.delivery;
     if (S.deliveryStage === 0 && d2(px, py, dl.x, dl.y) < dl.r * dl.r && 30 * 30 < bd) {
-      bd = 30 * 30; best = { type: 'delivery', label: 'استلم طلب توصيل' };
+      bd = 30 * 30; best = { type: 'delivery', label: 'استلم طلب توصيل', short: 'استلم' };
     }
     if (S.deliveryStage === 1 && S.deliveryTarget && d2(px, py, S.deliveryTarget.x, S.deliveryTarget.y) < 34 * 34 && 30 * 30 < bd) {
-      bd = 30 * 30; best = { type: 'deliver', label: 'سلّم الطلب' };
+      bd = 30 * 30; best = { type: 'deliver', label: 'سلّم الطلب', short: 'سلّم' };
     }
 
     var wa = W.spots.wash;
-    if (d2(px, py, wa.x, wa.y) < wa.r * wa.r && 40 * 40 < bd) { bd = 40 * 40; best = { type: 'wash', label: 'اغسل عربية (اضغط مطول)' }; }
+    if (d2(px, py, wa.x, wa.y) < wa.r * wa.r && 40 * 40 < bd) { bd = 40 * 40; best = { type: 'wash', label: 'اغسل عربية — اضغط مطول', short: 'اغسل' }; }
     var un = W.spots.unload;
-    if (d2(px, py, un.x, un.y) < un.r * un.r && 40 * 40 < bd) { bd = 40 * 40; best = { type: 'unload', label: 'نزّل بضاعة (اضغط مطول)' }; }
+    if (d2(px, py, un.x, un.y) < un.r * un.r && 40 * 40 < bd) { bd = 40 * 40; best = { type: 'unload', label: 'نزّل بضاعة — اضغط مطول', short: 'نزّل' }; }
 
     return best;
   }
@@ -461,7 +461,7 @@
         color: c.color, kind: c.kind, value: c.value, stolen: true
       };
       sawCrime(1, 'سرقت عربية!');
-      flash('+ عربية مسروقة — وديها التشليح', 'good');
+      flash('عربية مسروقة — وديها التشليح', 'good');
     } else if (nearest.type === 'exit') {
       var car = player.car;
       var ox = car.x - Math.cos(car.heading) * 22;
@@ -474,7 +474,7 @@
       S.money += val; S.carsSold++;
       player.car = null;
       player.x = W.spots.chop.x + 30; player.y = W.spots.chop.y + 26;
-      flash('+ ' + val + ' ج.م — بعت العربية في التشليح', 'good');
+      flash('+ ' + val + ' جنيه — بعت العربية في التشليح', 'good');
       save();
     } else if (nearest.type === 'buyhq') {
       if (S.hq) return;
@@ -483,16 +483,16 @@
         flash('مبروك! المقر بقى بتاعك', 'good');
         save();
       } else {
-        flash('محتاج ٧٠٠ جنيه — معاك ' + S.money, 'bad');
+        flash('محتاج 700 جنيه — معاك ' + S.money, 'bad');
       }
     } else if (nearest.type === 'delivery') {
       var pick2 = W.drops[Math.floor(Math.random() * W.drops.length)];
       S.deliveryStage = 1; S.deliveryTarget = pick2; S.deliveryTime = 120;
-      flash('خد الطلب ووصّله — ١٢٠ ثانية', 'good');
+      flash('خد الطلب ووصّله — 120 ثانية', 'good');
     } else if (nearest.type === 'deliver') {
       S.deliveryStage = 0; S.deliveryTarget = null;
       S.money += 65; S.jobsDone++;
-      flash('+٦٥ ج.م — وصّلت الطلب', 'good');
+      flash('+65 جنيه — وصّلت الطلب', 'good');
       save();
     }
   }
@@ -629,7 +629,7 @@
     ctx.beginPath(); ctx.arc(x, y, 3.5, 0, 6.283); ctx.fill();
     ctx.restore();
     if (label) {
-      ctx.font = 'bold 6px Tahoma, sans-serif';
+      ctx.font = 'bold 6px Cairo, Tahoma, sans-serif';
       ctx.textAlign = 'center';
       var w = ctx.measureText(label).width + 8;
       ctx.fillStyle = 'rgba(8,11,15,0.82)';
@@ -645,7 +645,7 @@
     marker(sp.chop.x, sp.chop.y, '#ff8a5a', 'تشليح');
     marker(sp.unload.x, sp.unload.y, '#7cc8ff', 'تنزيل');
     marker(sp.wash.x, sp.wash.y, '#7ce0e8', 'غسيل');
-    if (!S.hq) marker(sp.hq.x, sp.hq.y, '#ffe08a', 'مقر ٧٠٠');
+    if (!S.hq) marker(sp.hq.x, sp.hq.y, '#ffe08a', 'مقر 700');
     else marker(sp.hq.x, sp.hq.y, '#7ce08a', 'مقرك');
     if (S.deliveryStage === 0) marker(sp.delivery.x, sp.delivery.y, '#ffe08a', 'توصيل');
     if (S.deliveryStage === 1 && S.deliveryTarget) marker(S.deliveryTarget.x, S.deliveryTarget.y, '#7ce08a', 'سلّم هنا');
@@ -678,7 +678,7 @@
     /* action button */
     var b = $('b-action');
     if (nearest) {
-      b.querySelector('span').textContent = nearest.label.split(' ')[0];
+      b.querySelector('span').textContent = nearest.short || nearest.label;
       b.classList.add('on');
     } else {
       b.querySelector('span').textContent = player.car ? 'انزل' : 'اركب';
@@ -698,12 +698,12 @@
 
     /* objective */
     var obj = '';
-    if (S.deliveryStage === 1) obj = 'وصّل الطلب — باقي <b>' + Math.ceil(S.deliveryTime) + '</b> ثانية';
+    if (S.deliveryStage === 1) obj = 'وصّل الطلب — باقي ' + Math.ceil(S.deliveryTime) + ' ثانية';
     else if (player.car) obj = 'خد العربية للتشليح وبيعها';
-    else if (!S.hq) obj = 'اشتغل واجمع <b>٧٠٠</b> جنيه واشترى مقر';
-    else obj = 'المقر بقى بتاعك — اشتغل أو اسرق عربيات';
+    else if (!S.hq) obj = 'اشتغل واجمع 700 جنيه واشترى مقر';
+    else obj = 'المقر بتاعك — اشتغل أو اسرق عربيات';
     var oel = $('objective');
-    oel.innerHTML = obj;
+    if (oel.textContent !== obj) oel.textContent = obj;
     oel.classList.add('on');
   }
 
