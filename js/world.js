@@ -113,7 +113,7 @@
         for (var side = -1; side <= 1; side += 2) {
           var x = G.roadCenter(ri) + side * (ROAD_HALF - 9);
           for (var n = 0; n < 3; n++) {
-            if (rnd() < 0.42) {
+            if (rnd() < 0.56) {
               var yy = br.y + 24 + n * 62 + rr(-8, 8, rnd);
               if (yy > 40 && yy < MAP_PX - 40) addParked(W, x, yy, Math.PI / 2, rnd);
             }
@@ -123,7 +123,7 @@
         for (var side2 = -1; side2 <= 1; side2 += 2) {
           var y2 = G.roadCenter(ri) + side2 * (ROAD_HALF - 9);
           for (var n2 = 0; n2 < 3; n2++) {
-            if (rnd() < 0.42) {
+            if (rnd() < 0.56) {
               var xx = br2.x + 24 + n2 * 62 + rr(-8, 8, rnd);
               if (xx > 40 && xx < MAP_PX - 40) addParked(W, xx, y2, 0, rnd);
             }
@@ -203,7 +203,7 @@
       if (p.w < 26 || p.h < 26) return;
       var b = {
         x: Math.round(p.x), y: Math.round(p.y), w: Math.round(p.w), h: Math.round(p.h),
-        fh: Math.round(rr(11, 19, rnd)),
+        fh: Math.round(rr(14, 24, rnd)),
         roof: pick(ROOFS, rnd), wall: pick(WALLS, rnd),
         win: [], roofBits: [], shop: rnd() < 0.45, lit: rnd() < 0.55
       };
@@ -237,6 +237,16 @@
       else if (side === 2) { px2 = r.x + t2; py2 = r.y + r.h - 9; }
       else { px2 = r.x + 9; py2 = r.y + t2; }
       blk.extras.push({ t: pick(props, rnd), x: px2, y: py2 });
+    }
+    if (rnd() < 0.7) {
+      var side3 = Math.floor(rnd() * 4);
+      var t3 = 40 + rnd() * (r.w - 80);
+      var tx2, ty2;
+      if (side3 === 0) { tx2 = r.x + t3; ty2 = r.y + 22; }
+      else if (side3 === 1) { tx2 = r.x + r.w - 22; ty2 = r.y + t3; }
+      else if (side3 === 2) { tx2 = r.x + t3; ty2 = r.y + r.h - 22; }
+      else { tx2 = r.x + 22; ty2 = r.y + t3; }
+      blk.extras.push({ t: 'tree', x: tx2, y: ty2, r: 9 + rnd() * 4 });
     }
   }
 
@@ -485,6 +495,17 @@
         c.fillRect(o.x + 1.5, o.y + 2.5, o.w - 3, 1);
       }
     });
+    /* satellite dish */
+    if (rnd() < 0.5) {
+      var dx2 = b.x + 10 + rnd() * Math.max(4, b.w - 26);
+      var dy2 = b.y + 10 + rnd() * Math.max(4, roofH - 26);
+      c.fillStyle = 'rgba(0,0,0,0.35)';
+      c.beginPath(); c.arc(dx2 + 1.5, dy2 + 2, 5, 0, 6.283); c.fill();
+      c.fillStyle = '#8b9099';
+      c.beginPath(); c.arc(dx2, dy2, 4.5, 0, 6.283); c.fill();
+      c.fillStyle = 'rgba(255,255,255,0.20)';
+      c.beginPath(); c.arc(dx2 - 1, dy2 - 1, 2, 0, 6.283); c.fill();
+    }
     /* roof hatch */
     c.fillStyle = 'rgba(0,0,0,0.28)';
     c.fillRect(b.x + 6, b.y + roofH - 16, 12, 8);
@@ -502,6 +523,16 @@
     c.fillStyle = 'rgba(0,0,0,0.18)';
     c.fillRect(b.x, b.y + roofH, 2, b.fh);
     c.fillRect(b.x + b.w - 2, b.y + roofH, 2, b.fh);
+    /* balcony rails every other window row */
+    if (b.fh > 17) {
+      c.fillStyle = 'rgba(0,0,0,0.28)';
+      for (var by = b.y + roofH + 12; by < b.y + b.h - 8; by += 15) {
+        c.fillRect(b.x + 3, by + 4, b.w - 6, 1.5);
+        c.fillStyle = 'rgba(255,255,255,0.07)';
+        c.fillRect(b.x + 3, by + 3, b.w - 6, 1);
+        c.fillStyle = 'rgba(0,0,0,0.28)';
+      }
+    }
     /* windows */
     b.win.forEach(function (w) {
       if (w.on) {
