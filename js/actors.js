@@ -174,7 +174,7 @@
   G.spawnPeds = function (W) {
     var list = [];
     W.blocks.forEach(function (blk) {
-      var n = 3 + Math.floor(Math.random() * 3);
+      var n = 4 + Math.floor(Math.random() * 4);
       if (blk.type === 'park') n += 2;
       for (var i = 0; i < n; i++) {
         var p = {
@@ -335,6 +335,16 @@
     roundRect(c, -hw + 8, -hh + 3.5, w - 17, h - 7, 1.5); c.fill();
     c.fillStyle = 'rgba(255,255,255,0.07)';
     roundRect(c, -hw + 9, -hh + 4.5, w - 19, 2.5, 1); c.fill();
+    /* roof stripe / taxi sign */
+    if (car.kind === 'taxi') {
+      c.fillStyle = '#f2e6b8';
+      c.fillRect(-3, -2.2, 6, 4.4);
+      c.fillStyle = 'rgba(0,0,0,0.4)';
+      c.fillRect(-3, -0.4, 6, 0.8);
+    } else if (car.kind !== 'police' && car.kind !== 'van') {
+      c.fillStyle = 'rgba(255,255,255,0.12)';
+      c.fillRect(-hw + 9, -0.9, w - 19, 1.8);
+    }
     /* windshield */
     c.fillStyle = 'rgba(120,150,175,0.42)';
     c.fillRect(hw - 9, -hh + 3, 3.5, h - 6);
