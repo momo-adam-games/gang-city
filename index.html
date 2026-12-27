@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0e12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>مدينة الجريمة — Gang City</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="game"></canvas>
+
+  <div id="hud">
+    <div id="topbar">
+      <div id="mm-wrap">
+        <canvas id="minimap" width="132" height="132"></canvas>
+        <div id="mm-tag">الخريطة</div>
+      </div>
+      <div id="stats">
+        <div id="money-row"><span id="money">50</span><span class="cur">ج.م</span></div>
+        <div id="hpbar"><i id="hpfill"></i></div>
+        <div id="stars"></div>
+      </div>
+    </div>
+
+    <div id="objective"></div>
+    <div id="toast"></div>
+
+    <div id="stick"><div id="stick-knob"></div></div>
+
+    <div id="buttons">
+      <button id="b-horn" class="btn small"><span>كلاكس</span></button>
+      <button id="b-run" class="btn mid"><span>جري</span></button>
+      <button id="b-action" class="btn big"><span>اركب</span><b id="hold-ring"></b></button>
+    </div>
+
+    <div id="progress"><i id="progress-fill"></i></div>
+  </div>
+
+  <div id="start">
+    <div class="card">
+      <h1>مدينة الجريمة</h1>
+      <p class="sub">عالم مفتوح — المرحلة الأولى</p>
+      <ul class="rules">
+        <li>تبدأ بـ ٥٠ جنيه في مدينة كبيرة</li>
+        <li>٣ شغلانات صغيرة تدرّ فلوس</li>
+        <li>اسرق عربية وبيعها في التشليح</li>
+        <li>اشترى أول مقر ليك</li>
+        <li>خلى بالك من الشرطة</li>
+      </ul>
+      <button id="b-start">ابدأ اللعب</button>
+      <p class="hint">عصا التحكم تحت الشمال — الزراير تحت اليمين</p>
+    </div>
+  </div>
+</div>
+
+<script src="js/world.js"></script>
+<script src="js/actors.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
