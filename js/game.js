@@ -768,6 +768,60 @@
     cam.x = player.x - VIEW_W / 2; cam.y = player.y - VIEW_H / 2;
   }
 
+
+  /* headless self-test: exercises the real interaction paths, returns a report */
+  function selftest() {
+    var out = {};
+    out.startMoney = S.money;
+    var car = null;
+    for (var i = 0; i < parked.length; i++) if (!parked[i].taken) { car = parked[i]; break; }
+    player.x = car.x + 12; player.y = car.y + 12;
+    nearest = findNearest(); out.nearCar = nearest && nearest.type;
+    doAction();
+    out.inCar = !!player.car; out.stolen = !!(player.car && player.car.stolen);
+
+    player.car.x = W.spots.chop.x; player.car.y = W.spots.chop.y;
+    nearest = findNearest(); out.nearChop = nearest && nearest.type;
+    var before = S.money; doAction();
+    out.soldGain = S.money - before; out.inCarAfter = !!player.car;
+
+    S.money = 800; player.car = null;
+    player.x = W.spots.hq.x; player.y = W.spots.hq.y;
+    nearest = findNearest(); out.nearHQ = nearest && nearest.type;
+    doAction(); out.hq = S.hq; out.moneyAfterHQ = S.money;
+
+    player.x = W.spots.delivery.x; player.y = W.spots.delivery.y;
+    nearest = findNearest(); out.nearDelivery = nearest && nearest.type;
+    doAction(); out.deliveryStage = S.deliveryStage;
+    if (S.deliveryTarget) {
+      player.x = S.deliveryTarget.x; player.y = S.deliveryTarget.y;
+      nearest = findNearest(); out.nearDrop = nearest && nearest.type;
+      var m0 = S.money; doAction();
+      out.delivered = S.deliveryStage === 0; out.deliverGain = S.money - m0;
+    }
+
+    player.x = W.spots.wash.x; player.y = W.spots.wash.y;
+    nearest = findNearest(); out.nearWash = nearest && nearest.type;
+    S.washHold = 0.97; input.action = true;
+    var m1 = S.money; jobsUpdate(0.2); out.washGain = S.money - m1;
+    input.action = false;
+
+    player.x = W.spots.unload.x; player.y = W.spots.unload.y;
+    nearest = findNearest(); out.nearUnload = nearest && nearest.type;
+    S.unloadHold = 0.97; input.action = true;
+    var m2 = S.money; jobsUpdate(0.2); out.unloadGain = S.money - m2;
+    input.action = false;
+
+    S.wanted = 0;
+    police[0].x = player.x + 40; police[0].y = player.y;
+    sawCrime(1, 'test'); out.wantedAfterCrime = S.wanted;
+    S.health = 100;
+    player.car = { x: player.x, y: player.y, heading: 0, speed: 0, w: 26, h: 13, color: '#fff', kind: 'sedan', value: 300, stolen: true };
+    out.driveBlockedTest = typeof G.rectBlocked(W, player.x, player.y, 0, 26, 13);
+    return out;
+  }
+  G.selftest = selftest;
+
   window.onerror = function (m, src, ln) { window.__err = m + ' @' + (src || '') + ':' + ln; };
 
   window.addEventListener('DOMContentLoaded', function () {
@@ -779,6 +833,10 @@
       started = true; paused = false;
     }
     if (q.indexOf('scene=drive') >= 0) demoScene();
+    if (q.indexOf('selftest=1') >= 0) {
+      try { document.title = 'TEST ' + JSON.stringify(selftest()); }
+      catch (e) { document.title = 'TEST-ERR ' + (e && e.message); }
+    }
     if (q.indexOf('debug=1') >= 0) {
       setTimeout(function () {
         document.title = JSON.stringify({
