@@ -237,13 +237,11 @@
     S.washHold = Math.max(0, S.washHold - dt * 0.6);
     S.unloadHold = Math.max(0, S.unloadHold - dt * 0.6);
     if (player.hurt > 0) player.hurt -= dt;
-
-    input.actionEdge = false;
   }
 
   function walkUpdate(dt) {
     var mag = Math.sqrt(input.x * input.x + input.y * input.y);
-    var sp = input.run ? 142 : 96;
+    var sp = input.run ? 88 : 48;
     if (mag > 0.08) {
       var nx = input.x / Math.max(1, mag), ny = input.y / Math.max(1, mag);
       var vx = nx * sp * Math.min(1, mag) * dt;
@@ -416,7 +414,7 @@
 
     if (player.car) {
       var sp = W.spots.chop;
-      if (d2(px, py, sp.x, sp.y) < sp.r * sp.r) {
+      if (d2(px, py, sp.x, sp.y) < 90 * 90) {
         return { type: 'sell', label: 'بيع العربية', short: 'بيع', spot: sp };
       }
       return { type: 'exit', label: 'انزل العربية', short: 'انزل' };
@@ -427,31 +425,32 @@
       var c = parked[i];
       if (c.taken) continue;
       var d = d2(px, py, c.x, c.y);
-      if (d < 34 * 34 && d < bd) { bd = d; best = { type: 'enter', label: 'اركب العربية', short: 'اركب', car: c }; }
+      if (d < 72 * 72 && d < bd) { bd = d; best = { type: 'enter', label: 'اركب العربية', short: 'اركب', car: c }; }
     }
 
     if (!S.hq) {
       var hq = W.spots.hq;
-      if (d2(px, py, hq.x, hq.y) < hq.r * hq.r && 34 * 34 < bd) { bd = 34 * 34; best = { type: 'buyhq', label: 'اشترى المقر بـ700', short: 'اشترى' }; }
+      if (d2(px, py, hq.x, hq.y) < 52 * 52 && 80 * 80 < bd) { bd = 80 * 80; best = { type: 'buyhq', label: 'اشترى المقر بـ700', short: 'اشترى' }; }
     }
 
     var dl = W.spots.delivery;
-    if (S.deliveryStage === 0 && d2(px, py, dl.x, dl.y) < dl.r * dl.r && 30 * 30 < bd) {
-      bd = 30 * 30; best = { type: 'delivery', label: 'استلم طلب توصيل', short: 'استلم' };
+    if (S.deliveryStage === 0 && d2(px, py, dl.x, dl.y) < 52 * 52 && 80 * 80 < bd) {
+      bd = 80 * 80; best = { type: 'delivery', label: 'استلم طلب توصيل', short: 'استلم' };
     }
-    if (S.deliveryStage === 1 && S.deliveryTarget && d2(px, py, S.deliveryTarget.x, S.deliveryTarget.y) < 34 * 34 && 30 * 30 < bd) {
-      bd = 30 * 30; best = { type: 'deliver', label: 'سلّم الطلب', short: 'سلّم' };
+    if (S.deliveryStage === 1 && S.deliveryTarget && d2(px, py, S.deliveryTarget.x, S.deliveryTarget.y) < 60 * 60 && 80 * 80 < bd) {
+      bd = 80 * 80; best = { type: 'deliver', label: 'سلّم الطلب', short: 'سلّم' };
     }
 
     var wa = W.spots.wash;
-    if (d2(px, py, wa.x, wa.y) < wa.r * wa.r && 40 * 40 < bd) { bd = 40 * 40; best = { type: 'wash', label: 'اغسل عربية — اضغط مطول', short: 'اغسل' }; }
+    if (d2(px, py, wa.x, wa.y) < 58 * 58 && 90 * 90 < bd) { bd = 90 * 90; best = { type: 'wash', label: 'اغسل عربية — اضغط مطول', short: 'اغسل' }; }
     var un = W.spots.unload;
-    if (d2(px, py, un.x, un.y) < un.r * un.r && 40 * 40 < bd) { bd = 40 * 40; best = { type: 'unload', label: 'نزّل بضاعة — اضغط مطول', short: 'نزّل' }; }
+    if (d2(px, py, un.x, un.y) < 58 * 58 && 90 * 90 < bd) { bd = 90 * 90; best = { type: 'unload', label: 'نزّل بضاعة — اضغط مطول', short: 'نزّل' }; }
 
     return best;
   }
 
   function doAction() {
+    window.__actions = (window.__actions || 0) + 1;
     if (!nearest) return;
     if (nearest.type === 'enter') {
       var c = nearest.car;
@@ -748,20 +747,25 @@
   /* loop                                                                */
   /* ------------------------------------------------------------------ */
 
+  function tick(dt) {
+    var pressed = input.actionEdge;
+    input.actionEdge = false;
+    update(dt);
+    if (pressed) doAction();
+    updateHUD(false);
+    drawMinimap();
+    if (Math.floor(t) % 12 === 0) save();
+  }
+
   function frame(ts) {
     requestAnimationFrame(frame);
     if (!last) last = ts;
     var dt = Math.min(0.05, (ts - last) / 1000);
     last = ts;
-    if (started && !paused) {
-      update(dt);
-      if (input.actionEdge) doAction();
-      updateHUD(false);
-      drawMinimap();
-      if (Math.floor(t) % 12 === 0) save();
-    }
+    if (started && !paused) tick(dt);
     draw();
   }
+  G.__tick = function (dt) { tick(dt); };
 
   /* demo scene for screenshots: player already driving a stolen car */
   function demoScene() {
@@ -835,6 +839,61 @@
   }
   G.selftest = selftest;
 
+
+  function playtest() {
+    var out = {};
+    var stick = $('stick'), btn = $('b-action');
+    var r = stick.getBoundingClientRect();
+    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    var i;
+
+    /* --- 1) walk speed, measured through the real stick handlers --- */
+    player.x = G.roadCenter(2); player.y = G.roadCenter(2);
+    var sx = player.x, sy = player.y;
+    stick.dispatchEvent(new MouseEvent('mousedown', { clientX: cx + 42, clientY: cy, bubbles: true }));
+    for (i = 0; i < 60; i++) tick(1 / 60);
+    window.dispatchEvent(new MouseEvent('mouseup', {}));
+    out.walkPxPerSec = Math.round(Math.hypot(player.x - sx, player.y - sy));
+
+    /* --- 2) walk up to the closest parked car and press the action button --- */
+    var car = null, bd = 1e9, c, dd;
+    for (i = 0; i < parked.length; i++) {
+      c = parked[i];
+      if (c.taken) continue;
+      dd = Math.hypot(c.x - player.x, c.y - player.y);
+      if (dd < bd) { bd = dd; car = c; }
+    }
+    player.x = car.x + 40; player.y = car.y + 24;
+    out.approachDist = Math.round(Math.hypot(player.x - car.x, player.y - car.y));
+    tick(1 / 60);
+    out.nearest = nearest && nearest.type;
+    out.buttonLabel = btn.querySelector('span').textContent;
+    out.actionsBefore = window.__actions || 0;
+
+    btn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    tick(1 / 60);
+    btn.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    out.actionsAfter = window.__actions || 0;
+    out.inCar = !!player.car;
+    out.stolen = !!(player.car && player.car.stolen);
+
+    /* --- 3) drive with the stick --- */
+    if (player.car) {
+      var r2 = stick.getBoundingClientRect();
+      stick.dispatchEvent(new MouseEvent('mousedown', { clientX: r2.left + r2.width / 2, clientY: r2.top + 6, bubbles: true }));
+      var cx0 = player.car.x, cy0 = player.car.y;
+      for (i = 0; i < 75; i++) tick(1 / 60);
+      window.dispatchEvent(new MouseEvent('mouseup', {}));
+      for (i = 0; i < 15; i++) tick(1 / 60);
+      out.speed = Math.round(player.car.speed);
+      out.moved = Math.round(Math.hypot(player.car.x - cx0, player.car.y - cy0));
+    }
+    out.ok = !!out.inCar && !!out.stolen && out.speed > 20;
+    document.title = 'PLAYTEST ' + JSON.stringify(out);
+    return out;
+  }
+  G.playtest = playtest;
+
   window.onerror = function (m, src, ln) { window.__err = m + ' @' + (src || '') + ':' + ln; };
 
   window.addEventListener('DOMContentLoaded', function () {
@@ -846,6 +905,11 @@
       started = true; paused = false;
     }
     if (q.indexOf('scene=drive') >= 0) demoScene();
+    if (q.indexOf('playtest=1') >= 0) {
+      setTimeout(function () {
+        try { playtest(); } catch (e) { document.title = 'PLAYTEST-ERR ' + e.message; }
+      }, 300);
+    }
     if (q.indexOf('selftest=1') >= 0) {
       try { document.title = 'TEST ' + JSON.stringify(selftest()); }
       catch (e) { document.title = 'TEST-ERR ' + (e && e.message); }
