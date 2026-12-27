@@ -543,7 +543,20 @@
     }
     if (player.car) {
       var mc = player.car;
-      drawables.push({ y: mc.y, f: function () { G.drawCar(ctx, mc, t); } });
+      drawables.push({
+        y: mc.y, f: function () {
+          ctx.save();
+          ctx.globalAlpha = 0.55 + Math.sin(t * 4) * 0.2;
+          ctx.fillStyle = '#ffe08a';
+          ctx.beginPath();
+          ctx.moveTo(mc.x, mc.y - 15);
+          ctx.lineTo(mc.x - 3, mc.y - 21);
+          ctx.lineTo(mc.x + 3, mc.y - 21);
+          ctx.closePath(); ctx.fill();
+          ctx.restore();
+          G.drawCar(ctx, mc, t);
+        }
+      });
     } else {
       drawables.push({
         y: player.y - 0.1, f: function () {
