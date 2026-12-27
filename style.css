@@ -1,6 +1,6 @@
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{width:100%;height:100%;overflow:hidden;background:#07090c;
-  font-family:"Tahoma","Segoe UI","Helvetica Neue",Arial,sans-serif;
+  font-family:"Cairo","Tahoma","Segoe UI","Helvetica Neue",Arial,sans-serif;
   color:#e9edf2;user-select:none;touch-action:none}
 #app{position:fixed;inset:0;overflow:hidden}
 #game{position:absolute;inset:0;width:100%;height:100%;display:block;
@@ -22,13 +22,13 @@ html,body{width:100%;height:100%;overflow:hidden;background:#07090c;
   letter-spacing:.5px;color:#9fb2c6;opacity:.85;text-shadow:0 1px 2px #000}
 
 #stats{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
-#money-row{display:flex;align-items:baseline;gap:3px;padding:3px 9px 4px;
+#money-row{display:flex;align-items:center;direction:rtl;gap:4px;padding:3px 9px 4px;
   background:linear-gradient(180deg,rgba(18,23,30,.9),rgba(12,16,21,.9));
   border:1px solid rgba(150,180,210,.22);border-radius:8px;
   box-shadow:0 3px 10px rgba(0,0,0,.45)}
-#money{font-size:17px;font-weight:700;color:#ffe08a;letter-spacing:.5px;
+#money{font-size:17px;font-weight:700;direction:ltr;unicode-bidi:isolate;color:#ffe08a;letter-spacing:.5px;
   text-shadow:0 2px 0 rgba(0,0,0,.55);font-variant-numeric:tabular-nums}
-#money-row .cur{font-size:9px;color:#b9c6d3;opacity:.85}
+#money-row .cur{font-size:10px;color:#c6d2de;opacity:.9;line-height:1}
 
 #hpbar{width:88px;height:9px;border-radius:5px;background:rgba(8,11,15,.85);
   border:1px solid rgba(150,180,210,.22);overflow:hidden;
@@ -44,10 +44,10 @@ html,body{width:100%;height:100%;overflow:hidden;background:#07090c;
 
 /* ---------- objective / toast ---------- */
 #objective{position:absolute;top:calc(88px + env(safe-area-inset-top));left:50%;
-  transform:translateX(-50%);max-width:80%;padding:4px 11px 5px;border-radius:7px;
-  background:rgba(10,13,17,.78);border:1px solid rgba(150,180,210,.18);
-  font-size:10.5px;color:#d8e4ef;text-align:center;line-height:1.35;
-  opacity:0;transition:opacity .25s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  transform:translateX(-50%);max-width:86%;padding:5px 12px 6px;border-radius:8px;
+  background:rgba(10,13,17,.80);border:1px solid rgba(150,180,210,.18);
+  font-size:11px;color:#d8e4ef;text-align:center;line-height:1.5;
+  opacity:0;transition:opacity .25s;white-space:normal}
 #objective.on{opacity:1}
 #objective b{color:#ffe08a}
 
