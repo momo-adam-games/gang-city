@@ -852,7 +852,13 @@
     if (S.deliveryStage === 1) obj = 'وصّل الطلب — باقي ' + Math.ceil(S.deliveryTime) + ' ثانية';
     else if (player.car) obj = 'خد العربية للتشليح وبيعها';
     else if (!S.hq) obj = 'اشتغل واجمع 700 جنيه واشترى مقر';
-    else obj = 'المقر بتاعك — اشتغل أو اسرق عربيات';
+    else {
+      var gh = G.gangsHud();
+      if (!gh.crew) obj = 'جند أول فرد في عصابتك — 300 جنيه (زرار «جند فرد»)';
+      else if (!gh.owned) obj = 'روح لمنطقة عصابة واقضى عليهم وخدها';
+      else if (gh.owned < 3) obj = 'خد منطقة تانية — معاك ' + gh.owned + ' و' + gh.income + ' جنيه كل 30 ثانية';
+      else obj = 'عصابتك مسيطرة على ' + gh.owned + ' مناطق — ' + gh.income + ' جنيه كل 30 ثانية';
+    }
     var oel = $('objective');
     if (oel.textContent !== obj) oel.textContent = obj;
     oel.classList.add('on');
@@ -1321,7 +1327,9 @@
     G.gangsCapture(0);
     player.x = rect.x0 + 150;
     player.y = rect.y0 + 300;
+    S.money = 1240;
     G.gangsRecruit(); G.gangsRecruit();
+    S.hq = true;
     S.money = 640;
     for (var i = 0; i < 60; i++) tick(1 / 60);
     window.__frozen = true;
