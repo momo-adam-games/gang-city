@@ -101,6 +101,14 @@
     return null;
   }
 
+  function zoneAt(x, y) {
+    for (var i = 0; i < zones.length; i++) {
+      var z = zones[i];
+      if (x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1) return z;
+    }
+    return null;
+  }
+
   function enemiesInZone(id) {
     var n = 0;
     for (var i = 0; i < enemies.length; i++) {
@@ -163,7 +171,7 @@
       var d = dist(from.x, from.y, o.x, o.y);
       if (d < bd) { bd = d; best = o; }
     }
-    return best && bd < 170 ? { e: best, d: bd } : null;
+    return best && bd < 210 ? { e: best, d: bd } : null;
   }
 
   /* ---------------- update ---------------- */
@@ -172,6 +180,7 @@
     var W = G.world, player = G.player, S = G.S, i, e;
 
     /* enemies */
+    var invZone = player.car ? null : zoneAt(player.x, player.y);
     for (i = 0; i < enemies.length; i++) {
       e = enemies[i];
       if (e.dead) { e.dead += dt; continue; }
@@ -187,7 +196,9 @@
       var target = null, bd = 1e9;
       if (!player.car) {
         var dp = dist(e.x, e.y, player.x, player.y);
-        if (dp < 165) { target = player; bd = dp; }
+        /* inside his zone every defender converges: no hiding in a far corner */
+        var invaded = invZone && invZone.id === e.zone;
+        if (dp < 165 || (invaded && dp < 720)) { target = player; bd = dp; }
       }
       for (var c = 0; c < crew.length; c++) {
         if (crew[c].dead) continue;
@@ -208,7 +219,7 @@
           moveEnt(W, e, target.x, target.y, 46 * dt);
           /* wedged behind a building: he cannot reach you, you cannot hit him.
              Slip him round the corner so the fight always resolves. */
-          if (e.lastD === undefined || bd < e.lastD - 6) { e.lastD = bd; e.stuck = 0; }
+          if (e.lastD === undefined || bd < e.lastD - 10) { e.lastD = bd; e.stuck = 0; }
           else {
             e.stuck = (e.stuck || 0) + dt;
             if (e.stuck > 2.0 && bd > 90) {
