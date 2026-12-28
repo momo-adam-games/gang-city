@@ -854,10 +854,10 @@
     else if (!S.hq) obj = 'اشتغل واجمع 700 جنيه واشترى مقر';
     else {
       var gh = G.gangsHud();
-      if (!gh.crew) obj = 'جند أول فرد في عصابتك — 300 جنيه (زرار «جند فرد»)';
-      else if (!gh.owned) obj = 'روح لمنطقة عصابة واقضى عليهم وخدها';
-      else if (gh.owned < 3) obj = 'خد منطقة تانية — معاك ' + gh.owned + ' و' + gh.income + ' جنيه كل 30 ثانية';
-      else obj = 'عصابتك مسيطرة على ' + gh.owned + ' مناطق — ' + gh.income + ' جنيه كل 30 ثانية';
+      if (!gh.crew) obj = 'جند أول فرد — 300 جنيه';
+      else if (!gh.owned) obj = 'خد منطقة من عصابة';
+      else if (gh.owned < 3) obj = 'خد منطقة تانية — معاك ' + gh.owned;
+      else obj = 'مسيطر على ' + gh.owned + ' مناطق';
     }
     var oel = $('objective');
     if (oel.textContent !== obj) oel.textContent = obj;
