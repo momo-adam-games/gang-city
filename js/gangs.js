@@ -204,7 +204,20 @@
           e.ax = target.x; e.ay = target.y;
           e.cool = 1.3 + Math.random() * 0.6;
         }
-        if (bd > 78) moveEnt(W, e, target.x, target.y, 46 * dt);
+        if (bd > 78) {
+          moveEnt(W, e, target.x, target.y, 46 * dt);
+          /* wedged behind a building: he cannot reach you, you cannot hit him.
+             Slip him round the corner so the fight always resolves. */
+          if (e.lastD === undefined || bd < e.lastD - 6) { e.lastD = bd; e.stuck = 0; }
+          else {
+            e.stuck = (e.stuck || 0) + dt;
+            if (e.stuck > 2.0 && bd > 90) {
+              var fa = Math.random() * 6.283;
+              var fp = freeSpot(W, player.x + Math.cos(fa) * 100, player.y + Math.sin(fa) * 100);
+              e.x = fp.x; e.y = fp.y; e.stuck = 0; e.lastD = undefined;
+            }
+          }
+        } else { e.stuck = 0; e.lastD = undefined; }
       } else {
         e.wander -= dt;
         if (e.wander <= 0) {
@@ -245,7 +258,7 @@
           if (m.lastD === undefined || dd < m.lastD - 6) { m.lastD = dd; m.stuck = 0; }
           else {
             m.stuck = (m.stuck || 0) + dt;
-            if (m.stuck > 1.6 && dd > 150) {
+            if (m.stuck > 1.3 && dd > 120) {
               var sp3 = freeSpot(W, px + 16, py + 14);
               m.x = sp3.x; m.y = sp3.y; m.stuck = 0; m.lastD = undefined;
             }
