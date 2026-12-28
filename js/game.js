@@ -16,7 +16,7 @@
 
   var player = { x: 0, y: 0, heading: 0, phase: 0, shirt: '#3d4e63', car: null, hurt: 0 };
   var traffic = [], peds = [], police = [], parked = [];
-  var input = { x: 0, y: 0, run: false, action: false, actionEdge: false, horn: false };
+  var input = { x: 0, y: 0, run: false, action: false, actionEdge: false, horn: false, fire: false };
   var nearest = null;
   var toastTimer = 0;
 
@@ -48,8 +48,10 @@
   function save() {
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify({
-        v: 1, money: S.money, hq: S.hq, carsSold: S.carsSold, jobsDone: S.jobsDone,
-        x: Math.round(player.x), y: Math.round(player.y), dayTime: S.dayTime
+        v: 2, money: S.money, hq: S.hq, carsSold: S.carsSold, jobsDone: S.jobsDone,
+        x: Math.round(player.x), y: Math.round(player.y), dayTime: S.dayTime,
+        zones: (G.gangsSaveData ? G.gangsSaveData().zones : []),
+        crew: (G.gangsSaveData ? G.gangsSaveData().crew : 0)
       }));
     } catch (e) { }
   }
@@ -74,6 +76,9 @@
       if (saved.x && saved.y) { player.x = saved.x; player.y = saved.y; }
     }
 
+    G.toast = flash;
+    G.saveGame = save;
+    G.initGangs(W, saved);
     bindInput();
     requestAnimationFrame(frame);
     updateHUD(true);
@@ -139,7 +144,8 @@
 
     holdBtn('b-action', function () { input.action = true; input.actionEdge = true; }, function () { input.action = false; });
     holdBtn('b-run', function () { input.run = true; }, function () { input.run = false; });
-    holdBtn('b-horn', function () { input.horn = true; horn(); }, function () { input.horn = false; });
+    holdBtn('b-fire', function () { input.fire = true; }, function () { input.fire = false; });
+    $('b-crew').addEventListener('click', function (e) { e.preventDefault(); G.gangsRecruit(); updateHUD(true); });
 
     window.addEventListener('keydown', function (e) {
       var k = e.key.toLowerCase();
@@ -149,7 +155,8 @@
       else if (k === 'd' || k === 'arrowright') input.x = 1;
       else if (k === 'shift') input.run = true;
       else if (k === 'e' || k === ' ') { input.action = true; input.actionEdge = true; }
-      else if (k === 'h') horn();
+      else if (k === 'f') input.fire = true;
+      else if (k === 'c') { G.gangsRecruit(); updateHUD(true); }
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].indexOf(k) >= 0) e.preventDefault();
     });
     window.addEventListener('keyup', function (e) {
@@ -160,8 +167,10 @@
       if (k === 'd' || k === 'arrowright') input.x = 0;
       if (k === 'shift') input.run = false;
       if (k === 'e' || k === ' ') input.action = false;
+      if (k === 'f') input.fire = false;
     });
 
+    G.inputState = input;
     $('b-start').addEventListener('click', startGame);
     document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
   }
@@ -217,6 +226,7 @@
     G.updatePolice(police, dt, t, player, S.wanted);
 
     crimeCheck(dt);
+    G.gangsUpdate(dt, t);
     jobsUpdate(dt);
     nearest = findNearest();
 
@@ -410,41 +420,48 @@
   function findNearest() {
     var px = player.car ? player.car.x : player.x;
     var py = player.car ? player.car.y : player.y;
-    var i, best = null, bd = 1e9;
+    var i, d;
 
     if (player.car) {
-      var sp = W.spots.chop;
-      if (d2(px, py, sp.x, sp.y) < 90 * 90) {
-        return { type: 'sell', label: 'بيع العربية', short: 'بيع', spot: sp };
+      var ch = W.spots.chop;
+      if (d2(px, py, ch.x, ch.y) < 90 * 90) {
+        return { type: 'sell', label: 'بيع العربية', short: 'بيع', spot: ch };
       }
       return { type: 'exit', label: 'انزل العربية', short: 'انزل' };
     }
+
+    var best = null, bestScore = 1e9;
+    function consider(score, obj) { if (score < bestScore) { bestScore = score; best = obj; } }
 
     /* parked cars */
     for (i = 0; i < parked.length; i++) {
       var c = parked[i];
       if (c.taken) continue;
-      var d = d2(px, py, c.x, c.y);
-      if (d < 72 * 72 && d < bd) { bd = d; best = { type: 'enter', label: 'اركب العربية', short: 'اركب', car: c }; }
+      d = Math.sqrt(d2(px, py, c.x, c.y));
+      if (d < 72) consider(d, { type: 'enter', label: 'اركب العربية', short: 'اركب', car: c });
     }
 
+    /* fixed spots win ties: their score is discounted */
     if (!S.hq) {
       var hq = W.spots.hq;
-      if (d2(px, py, hq.x, hq.y) < 52 * 52 && 80 * 80 < bd) { bd = 80 * 80; best = { type: 'buyhq', label: 'اشترى المقر بـ700', short: 'اشترى' }; }
+      d = Math.sqrt(d2(px, py, hq.x, hq.y));
+      if (d < 52) consider(d * 0.55, { type: 'buyhq', label: 'اشترى المقر بـ700', short: 'اشترى' });
     }
-
     var dl = W.spots.delivery;
-    if (S.deliveryStage === 0 && d2(px, py, dl.x, dl.y) < 52 * 52 && 80 * 80 < bd) {
-      bd = 80 * 80; best = { type: 'delivery', label: 'استلم طلب توصيل', short: 'استلم' };
+    if (S.deliveryStage === 0) {
+      d = Math.sqrt(d2(px, py, dl.x, dl.y));
+      if (d < 52) consider(d * 0.55, { type: 'delivery', label: 'استلم طلب توصيل', short: 'استلم' });
     }
-    if (S.deliveryStage === 1 && S.deliveryTarget && d2(px, py, S.deliveryTarget.x, S.deliveryTarget.y) < 60 * 60 && 80 * 80 < bd) {
-      bd = 80 * 80; best = { type: 'deliver', label: 'سلّم الطلب', short: 'سلّم' };
+    if (S.deliveryStage === 1 && S.deliveryTarget) {
+      d = Math.sqrt(d2(px, py, S.deliveryTarget.x, S.deliveryTarget.y));
+      if (d < 60) consider(d * 0.55, { type: 'deliver', label: 'سلّم الطلب', short: 'سلّم' });
     }
-
     var wa = W.spots.wash;
-    if (d2(px, py, wa.x, wa.y) < 58 * 58 && 90 * 90 < bd) { bd = 90 * 90; best = { type: 'wash', label: 'اغسل عربية — اضغط مطول', short: 'اغسل' }; }
+    d = Math.sqrt(d2(px, py, wa.x, wa.y));
+    if (d < 58) consider(d * 0.55, { type: 'wash', label: 'اغسل عربية — اضغط مطول', short: 'اغسل' });
     var un = W.spots.unload;
-    if (d2(px, py, un.x, un.y) < 58 * 58 && 90 * 90 < bd) { bd = 90 * 90; best = { type: 'unload', label: 'نزّل بضاعة — اضغط مطول', short: 'نزّل' }; }
+    d = Math.sqrt(d2(px, py, un.x, un.y));
+    if (d < 58) consider(d * 0.55, { type: 'unload', label: 'نزّل بضاعة — اضغط مطول', short: 'نزّل' });
 
     return best;
   }
@@ -515,6 +532,9 @@
     ctx.fillStyle = 'rgba(12,16,30,0.20)';
     ctx.fillRect(cam.x, cam.y, VIEW_W, VIEW_H);
 
+    /* gang territory overlay */
+    G.gangsDrawZones(ctx, cam, VIEW_W, VIEW_H, t);
+
     /* markers under entities */
     drawMarkers();
 
@@ -569,8 +589,10 @@
         }
       });
     }
+    G.gangsPushEntities(function (item) { drawables.push(item); }, t, ctx);
     drawables.sort(function (a1, b1) { return a1.y - b1.y; });
     for (var d = 0; d < drawables.length; d++) drawables[d].f();
+    G.gangsDrawBullets(ctx);
 
     /* traffic light bulbs */
     for (var l = 0; l < W.lights.length; l++) {
@@ -674,6 +696,28 @@
       stars.children[i].className = i < S.wanted ? 'on' : '';
     }
 
+    /* empire + zone bar */
+    var gh = G.gangsHud();
+    var emp = $('empire');
+    var empTxt = 'مناطقك ' + gh.owned + ' · +' + gh.income + '/30ث · أفرادك ' + gh.crew;
+    if (emp.textContent !== empTxt) emp.textContent = empTxt;
+
+    var zb = $('zonebar');
+    if (gh.zone) {
+      var isYours = gh.zone.owner === 'you';
+      var col = isYours ? G.YOU.color : G.GANG_DEF[gh.zone.gang].color;
+      var zTxt = gh.zone.name + ' · ' + (isYours ? 'عصابتك' : G.GANG_DEF[gh.zone.gang].name) + (isYours ? '' : ' · باقي ' + gh.left);
+      zb.innerHTML = '<i style="background:' + col + '"></i><span>' + zTxt + '</span>';
+      zb.classList.add('on');
+    } else {
+      zb.classList.remove('on');
+    }
+
+    var cb = $('b-crew');
+    var canCrew = S.money >= G.crewCost && gh.crew < G.maxCrew;
+    cb.classList.toggle('off', !canCrew);
+    if (cb.querySelector('em').textContent !== String(G.crewCost)) cb.querySelector('em').textContent = G.crewCost;
+
     /* action button */
     var b = $('b-action');
     if (nearest) {
@@ -684,6 +728,8 @@
       b.classList.remove('on');
     }
     $('b-run').querySelector('span').textContent = player.car ? 'فرامل' : 'جري';
+    $('b-fire').querySelector('span').textContent = player.car ? 'اضرب' : 'اضرب';
+    $('b-fire').classList.toggle('on', !player.car && input.fire);
 
     /* progress */
     var pr = $('progress');
@@ -713,6 +759,7 @@
     c.clearRect(0, 0, 132, 132);
     c.drawImage(W.minimap, 0, 0, 132, 132);
     var k = 132 / G.MAP_PX;
+    G.gangsMinimap(c, k);
     /* markers */
     var pts = [
       [W.spots.chop.x, W.spots.chop.y, '#ff8a5a'],
@@ -729,6 +776,7 @@
       c.fillStyle = '#7ce08a';
       c.fillRect(S.deliveryTarget.x * k - 1.5, S.deliveryTarget.y * k - 1.5, 3, 3);
     }
+    G.gangsDrawEnemyDots(c, k);
     /* police */
     c.fillStyle = '#5aa0ff';
     for (var p = 0; p < police.length; p++) c.fillRect(police[p].x * k - 1, police[p].y * k - 1, 2, 2);
@@ -894,6 +942,126 @@
   }
   G.playtest = playtest;
 
+
+  function playtest2() {
+    var out = {};
+    var st = G.gangsState();
+    out.zonesBefore = st.zones.map(function (z) { return z.name + ':' + z.owner; }).join(' | ');
+
+    /* 1) recruit a crew member with the real recruit call */
+    S.money = 1000;
+    updateHUD(true);
+    out.moneyBeforeRecruit = S.money;
+    /* press the real on-screen button, not the function behind it */
+    var cb = $('b-crew');
+    out.crewBtnVisible = !!(cb && cb.offsetParent !== null);
+    var ok = cb ? (cb.dispatchEvent(new MouseEvent('click', { bubbles: true })), G.gangsState().crew.length > 0) : G.gangsRecruit();
+    out.recruited = !!ok;
+    out.moneyAfterRecruit = S.money;
+    out.crewAfterRecruit = G.gangsState().crew.length;
+
+    /* 2) crew follows the player: walk for 4 seconds and see if he keeps up */
+    var before = G.gangsState().crew[0];
+    var px0 = player.x, py0 = player.y;
+    out.crewDistStart = before ? Math.round(Math.hypot(before.x - player.x, before.y - player.y)) : -1;
+    /* pick an open heading first, so the walk is not blocked by a wall */
+    var bestA = 0, bestD = -1, a, f;
+    for (a = 0; a < 8; a++) {
+      player.x = px0; player.y = py0;
+      input.x = Math.cos(a * Math.PI / 4); input.y = Math.sin(a * Math.PI / 4);
+      for (f = 0; f < 45; f++) tick(1 / 60);
+      var probe = Math.hypot(player.x - px0, player.y - py0);
+      if (probe > bestD) { bestD = probe; bestA = a * Math.PI / 4; }
+    }
+    player.x = px0; player.y = py0;
+    input.x = Math.cos(bestA); input.y = Math.sin(bestA);
+    for (var i = 0; i < 240; i++) tick(1 / 60);
+    input.x = 0; input.y = 0;
+    var after = G.gangsState().crew[0];
+    out.playerWalked = Math.round(Math.hypot(player.x - px0, player.y - py0));
+    out.crewMoved = before && after ? Math.round(Math.hypot(after.x - before.x, after.y - before.y)) : -1;
+    out.crewDistToPlayer = after ? Math.round(Math.hypot(after.x - player.x, after.y - player.y)) : -1;
+
+    /* 3) fight inside a gang zone until it is ours */
+    var zone = null, zl = G.gangsState().zones;
+    for (var z = 0; z < zl.length; z++) if (zl[z].owner === 'gang' && zl[z].left > 0) { zone = zl[z]; break; }
+    out.fightZone = zone.name;
+    out.enemiesBefore = zone.left;
+    var zx = null, zy = null;
+    /* put the player in the middle of that zone */
+    var defs = G.gangsZoneRect ? null : null;
+    var cx = 0, cy = 0, cw = 0;
+    var rect = G.gangsZoneRect(zone.id);
+    player.x = (rect.x0 + rect.x1) / 2;
+    player.y = (rect.y0 + rect.y1) / 2;
+    /* hold the real fire button */
+    var fb = $('b-fire');
+    fb.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    out.fireBtnHeld = !!input.fire;
+    var frames = 0;
+    while (frames < 1800) {
+      S.health = 100;                       /* test only: keep the tester alive */
+      tick(1 / 60);
+      frames++;
+      var cur = G.gangsState().zones[zone.id];
+      if (cur.owner === 'you') break;
+    }
+    fb.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    out.fireBtnReleased = !input.fire;
+    var after2 = G.gangsState().zones[zone.id];
+    out.framesToCapture = frames;
+    out.zoneOwnerAfter = after2.owner;
+    out.captured = after2.owner === 'you';
+    out.enemiesLeft = after2.left;
+    out.kills = S.kills || 0;
+
+    /* 4) income */
+    var m0 = S.money;
+    for (var k = 0; k < 1900; k++) { S.health = 100; tick(1 / 60); }
+    out.incomeGain = S.money - m0;
+    out.ownedZones = G.gangsHud().owned;
+    out.incomePer30 = G.gangsHud().income;
+
+    document.title = 'PLAYTEST2 ' + JSON.stringify(out);
+    return out;
+  }
+  G.playtest2 = playtest2;
+
+
+  function sceneFight() {
+    var rect = G.gangsZoneRect(0);
+    player.x = (rect.x0 + rect.x1) / 2;
+    player.y = (rect.y0 + rect.y1) / 2;
+    G.gangsRecruit(); G.gangsRecruit();
+    S.money = 940;
+    /* pull four of the zone's fighters in close so the fight reads on screen */
+    var en = G.gangsEnemiesRef();
+    var placed = 0;
+    for (var i = 0; i < en.length && placed < 4; i++) {
+      if (en[i].dead || en[i].zone !== 0) continue;
+      var a = (placed / 4) * 6.283 + 0.4;
+      en[i].x = player.x + Math.cos(a) * (52 + placed * 9);
+      en[i].y = player.y + Math.sin(a) * (46 + placed * 7);
+      en[i].alert = 4; en[i].ax = player.x; en[i].ay = player.y;
+      en[i].cool = 0.2 + placed * 0.15;
+      placed++;
+    }
+    for (var k = 0; k < 12; k++) tick(1 / 60);
+    input.fire = true;
+    for (var q = 0; q < 40; q++) tick(1 / 60);
+    S.health = 78;
+  }
+
+  function sceneOwned() {
+    var rect = G.gangsZoneRect(0);
+    G.gangsCapture(0);
+    player.x = rect.x0 + 150;
+    player.y = rect.y0 + 300;
+    G.gangsRecruit(); G.gangsRecruit();
+    S.money = 640;
+    for (var i = 0; i < 60; i++) tick(1 / 60);
+  }
+
   window.onerror = function (m, src, ln) { window.__err = m + ' @' + (src || '') + ':' + ln; };
 
   window.addEventListener('DOMContentLoaded', function () {
@@ -908,6 +1076,21 @@
     if (q.indexOf('playtest=1') >= 0) {
       setTimeout(function () {
         try { playtest(); } catch (e) { document.title = 'PLAYTEST-ERR ' + e.message; }
+      }, 300);
+    }
+    if (q.indexOf('scene=fight') >= 0) {
+      started = true; paused = false;
+      $('start').classList.add('hide'); $('start').style.display = 'none';
+      setTimeout(function () { try { sceneFight(); } catch (e) { document.title = 'SCENE-ERR ' + e.message; } }, 250);
+    }
+    if (q.indexOf('scene=owned') >= 0) {
+      started = true; paused = false;
+      $('start').classList.add('hide'); $('start').style.display = 'none';
+      setTimeout(function () { try { sceneOwned(); } catch (e) { document.title = 'SCENE-ERR ' + e.message; } }, 250);
+    }
+    if (q.indexOf('playtest=2') >= 0) {
+      setTimeout(function () {
+        try { playtest2(); } catch (e) { document.title = 'PLAYTEST2-ERR ' + e.message + ' | ' + (e.stack || '').slice(0, 160); }
       }, 300);
     }
     if (q.indexOf('selftest=1') >= 0) {
