@@ -247,7 +247,50 @@
     S.washHold = Math.max(0, S.washHold - dt * 0.6);
     S.unloadHold = Math.max(0, S.unloadHold - dt * 0.6);
     if (player.hurt > 0) player.hurt -= dt;
+    if (player.flash > 0) player.flash -= dt;
   }
+
+  function wrapA(a) {
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  }
+
+  /* tiny synth: gunshots and crashes without any audio files */
+  var actx = null;
+  G.sfx = function (kind) {
+    try {
+      if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === 'suspended') actx.resume();
+      var t = actx.currentTime;
+      var g = actx.createGain();
+      g.connect(actx.destination);
+      var o = actx.createOscillator(), o2 = actx.createOscillator();
+      if (kind === 'shot') {
+        o.type = 'square'; o.frequency.setValueAtTime(300, t);
+        o.frequency.exponentialRampToValueAtTime(70, t + 0.09);
+        o2.type = 'triangle'; o2.frequency.setValueAtTime(120, t);
+        g.gain.setValueAtTime(0.10, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.10);
+        o.connect(g); o2.connect(g);
+        o.start(t); o2.start(t); o.stop(t + 0.11); o2.stop(t + 0.11);
+      } else if (kind === 'crash') {
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(150, t);
+        o.frequency.exponentialRampToValueAtTime(38, t + 0.22);
+        o2.type = 'square'; o2.frequency.setValueAtTime(70, t);
+        g.gain.setValueAtTime(0.16, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+        o.connect(g); o2.connect(g);
+        o.start(t); o2.start(t); o.stop(t + 0.26); o2.stop(t + 0.26);
+      } else {
+        o.type = 'triangle'; o.frequency.setValueAtTime(520, t);
+        o.frequency.exponentialRampToValueAtTime(180, t + 0.12);
+        g.gain.setValueAtTime(0.09, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+        o.connect(g); o.start(t); o.stop(t + 0.15);
+      }
+    } catch (err) {}
+  };
 
   function walkUpdate(dt) {
     var mag = Math.sqrt(input.x * input.x + input.y * input.y);
@@ -285,27 +328,90 @@
 
   function driveUpdate(dt) {
     var car = player.car;
-    var throttle = -input.y;
-    var steer = input.x;
-    var maxSp = 205;
+    var mag = Math.min(1, Math.sqrt(input.x * input.x + input.y * input.y));
+    var maxSp = 210, maxRev = -80;
+    if (car.steer === undefined) car.steer = 0;
+    if (car.slip === undefined) car.slip = 0;
 
-    car.speed += throttle * 240 * dt;
-    if (input.run) car.speed -= 320 * dt;
-    car.speed *= (1 - 1.25 * dt);
-    car.speed = Math.max(-72, Math.min(maxSp, car.speed));
+    if (mag > 0.12) {
+      /* the car turns toward the way you point the stick, smoothly */
+      var want = Math.atan2(input.y, input.x);
+      var diff = wrapA(want - car.heading);
+      var rev = Math.abs(diff) > 2.2;                /* stick points against the car */
+
+      if (!rev) {
+        var wantSteer = Math.max(-1, Math.min(1, diff / 0.55));
+        car.steer += (wantSteer - car.steer) * Math.min(1, 9 * dt);
+
+        var sp01 = Math.min(1, Math.abs(car.speed) / maxSp);
+        var maxTurn = 3.3 - 1.9 * sp01;              /* tight when slow, wide when fast */
+        var grip = 0.4 + 0.6 * Math.min(1, Math.abs(car.speed) / 34);
+        var turn = car.steer * maxTurn * grip;
+        if (car.speed < -4) turn = -turn;
+        car.heading = wrapA(car.heading + turn * dt);
+
+        /* keep the power on through a turn; only a sharp angle slows you */
+        var fwd = Math.cos(diff);
+        if (fwd > -0.35) car.speed += Math.max(0.5, fwd) * 215 * dt;
+        else car.speed += fwd * 340 * dt;
+      } else {
+        /* stick pulled against the car: clear braking, then reverse */
+        car.steer *= (1 - Math.min(1, 9 * dt));
+        if (car.speed > 10) car.speed -= 400 * dt;
+        else if (car.speed > -70) car.speed -= 120 * dt;
+      }
+    } else {
+      car.steer *= (1 - Math.min(1, 7 * dt));
+      var drag = 55 + Math.abs(car.speed) * 0.6;      /* coast down, never a dead stop */
+      car.speed -= Math.sign(car.speed) * Math.min(Math.abs(car.speed), drag * dt);
+    }
+
+    if (input.run) {                                  /* handbrake */
+      car.speed -= Math.sign(car.speed) * Math.min(Math.abs(car.speed), 460 * dt);
+      car.slip *= 1 + 3 * dt;
+    }
+
+    car.speed *= (1 - 0.32 * dt);
+    car.speed = Math.max(maxRev, Math.min(maxSp, car.speed));
     car.braking = input.run;
 
-    var rate = 2.5 * Math.min(1, Math.abs(car.speed) / 45);
-    car.heading += steer * rate * dt * (car.speed < 0 ? -1 : 1);
+    /* body weight: a little sideways slip through a fast turn */
+    var slipWant = -car.steer * car.speed * 0.17 * Math.min(1, Math.abs(car.speed) / 90);
+    car.slip += (slipWant - car.slip) * Math.min(1, 6 * dt);
 
-    var nx = car.x + Math.cos(car.heading) * car.speed * dt;
-    var ny = car.y + Math.sin(car.heading) * car.speed * dt;
-    if (!G.rectBlocked(W, nx, ny, car.heading, car.w, car.h)) {
+    var hx = Math.cos(car.heading), hy = Math.sin(car.heading);
+    var nx = car.x + (hx * car.speed - hy * car.slip) * dt;
+    var ny = car.y + (hy * car.speed + hx * car.slip) * dt;
+    var cw = car.w - 2, chh = car.h - 2;
+
+    if (!G.rectBlocked(W, nx, ny, car.heading, cw, chh)) {
       car.x = nx; car.y = ny;
     } else {
-      if (!G.rectBlocked(W, nx, car.y, car.heading, car.w, car.h)) car.x = nx;
-      else if (!G.rectBlocked(W, car.x, ny, car.heading, car.w, car.h)) car.y = ny;
-      else car.speed *= -0.18;
+      /* glance off corners instead of stopping dead on them */
+      var done = false, k, sgn;
+      for (k = 1; k <= 3 && !done; k++) {
+        for (sgn = -1; sgn <= 1 && !done; sgn += 2) {
+          var hh = wrapA(car.heading + sgn * 0.16 * k);
+          var gx = car.x + Math.cos(hh) * car.speed * dt;
+          var gy = car.y + Math.sin(hh) * car.speed * dt;
+          if (!G.rectBlocked(W, gx, gy, car.heading, cw, chh)) { car.x = gx; car.y = gy; done = true; }
+        }
+      }
+      if (!done) {
+        if (!G.rectBlocked(W, nx, car.y, car.heading, cw, chh)) car.x = nx;
+        else if (!G.rectBlocked(W, car.x, ny, car.heading, cw, chh)) car.y = ny;
+        else {
+          if (Math.abs(car.speed) > 55 && G.sfx) G.sfx('crash');
+          car.speed *= 0.22;                          /* thud, not a rubber bounce */
+          car.bump = 0.28;
+        }
+        car.slip *= 0.25;
+      }
+    }
+    if (car.bump > 0) car.bump -= dt;
+    if (car.x < 20 || car.x > G.MAP_PX - 20 || car.y < 20 || car.y > G.MAP_PX - 20) {
+      if (Math.abs(car.speed) > 50 && G.sfx) G.sfx('crash');
+      car.speed *= 0.15;
     }
     car.x = Math.max(20, Math.min(G.MAP_PX - 20, car.x));
     car.y = Math.max(20, Math.min(G.MAP_PX - 20, car.y));
@@ -810,7 +916,7 @@
     if (!last) last = ts;
     var dt = Math.min(0.05, (ts - last) / 1000);
     last = ts;
-    if (started && !paused) tick(dt);
+    if (started && !paused && !window.__frozen) tick(dt);
     draw();
   }
   G.__tick = function (dt) { tick(dt); };
@@ -1033,6 +1139,147 @@
     document.title = 'PLAYTEST2 ' + JSON.stringify(out);
     return out;
   }
+
+  /* driving feel: acceleration, speed dependent turning, braking, wall thud */
+  function playtest3() {
+    var out = {}, i;
+    var car = parked[0];
+    for (var q = 0; q < parked.length; q++) if (!parked[q].taken) { car = parked[q]; break; }
+    car.taken = true; car.stolen = true; car.dead = false;
+    car.x = G.roadCenter(2); car.y = G.roadCenter(2);
+    car.heading = 0; car.speed = 0; car.steer = 0; car.slip = 0;
+    player.car = car;
+
+    /* 1) gas straight */
+    input.x = 1; input.y = 0;
+    for (i = 0; i < 120; i++) tick(1 / 60);
+    out.speedAfter2s = Math.round(car.speed);
+
+    /* 2) turn rate while fast (stick points 90 deg left of travel) */
+    var h0 = car.heading;
+    input.x = 0; input.y = -1;
+    for (i = 0; i < 60; i++) tick(1 / 60);
+    out.fastTurnDegPerSec = Math.round(Math.abs(wrapA(car.heading - h0)) * 57.3);
+    out.speedWhileTurning = Math.round(car.speed);
+
+    /* 3) turn rate while slow */
+    car.speed = 40; car.heading = 0; car.steer = 0;
+    h0 = car.heading;
+    input.x = 0; input.y = -1;
+    for (i = 0; i < 30; i++) tick(1 / 60);
+    out.slowTurnDegPerSec = Math.round(Math.abs(wrapA(car.heading - h0)) * 57.3 * 2);
+
+    /* 4) braking from speed with the stick pushed backwards */
+    car.heading = 0; car.speed = 190; car.steer = 0;
+    input.x = -1; input.y = 0;
+    var framesToStop = 0, sx = car.x;
+    while (Math.abs(car.speed) > 4 && framesToStop < 300) { tick(1 / 60); framesToStop++; }
+    out.brakeFrames = framesToStop;
+    out.brakeDistancePx = Math.round(Math.abs(car.x - sx));
+    out.speedAfterBrake = Math.round(car.speed);
+
+    /* 5) handbrake */
+    car.heading = 0; car.speed = 190; car.steer = 0;
+    input.x = 1; input.y = 0; input.run = true;
+    for (i = 0; i < 40; i++) tick(1 / 60);
+    out.handbrakeSpeed = Math.round(car.speed);
+    input.run = false;
+
+    /* 6) wall: drive at the map edge, must lose speed but never bounce backwards */
+    car.x = G.MAP_PX - 60; car.y = G.roadCenter(2); car.heading = 0; car.speed = 200; car.steer = 0;
+    input.x = 1; input.y = 0;
+    for (i = 0; i < 90; i++) tick(1 / 60);
+    out.wallSpeed = Math.round(car.speed);
+    out.wallBouncedBack = car.speed < -5;
+
+    /* 7) coasting: let go of the stick, the car rolls to a stop, not a dead stop */
+    input.x = 0; input.y = 0;
+    car.x = G.roadCenter(2); car.y = G.roadCenter(2);
+    car.speed = 120; car.heading = 0;
+    var f2 = 0;
+    while (Math.abs(car.speed) > 3 && f2 < 600) { tick(1 / 60); f2++; }
+    out.coastFrames = f2;
+
+    input.x = 0; input.y = 0; input.run = false;
+    player.car = null; car.taken = false; car.stolen = false;
+
+    document.title = 'PLAYTEST3 ' + JSON.stringify(out);
+    return out;
+  }
+
+  /* shooting: aim error, and no fire without a clear line */
+  function playtest4() {
+    var out = {}, i;
+    var en = G.gangsEnemiesRef2();
+    var e0 = null;
+    for (i = 0; i < en.length; i++) if (!en[i].dead) { e0 = en[i]; break; }
+    out.shooter = 'gang ' + e0.gang;
+
+    /* stand 120px in front of him, in the open */
+    var rect = G.gangsZoneRect(e0.zone);
+    var cx = (rect.x0 + rect.x1) / 2, cy = (rect.y0 + rect.y1) / 2;
+    var a = 0, placed = false;
+    for (var t = 0; t < 24 && !placed; t++) {
+      var ang = t * 0.26;
+      var px = cx + Math.cos(ang) * 60, py = cy + Math.sin(ang) * 60;
+      if (!G.circleBlocked(G.world, px, py, 6)) { player.x = px; player.y = py; placed = true; }
+    }
+    e0.x = player.x + 120; e0.y = player.y;
+    e0.cool = 0.1; e0.aim = 0.2;
+    player.car = null;
+
+    var seen = {}, errs = [], shots = 0;
+    for (i = 0; i < 180; i++) {
+      S.health = 100;
+      tick(1 / 60);
+      var bs = G.gangsBullets();
+      for (var k = 0; k < bs.length; k++) {
+        var b = bs[k];
+        if (b.team !== 'gang' || seen[b.id] || b.owner !== e0) continue;
+        seen[b.id] = 1;
+        shots++;
+        var dir = Math.atan2(b.vy, b.vx);
+        var ideal = Math.atan2(player.y - b.y, player.x - b.x);
+        var d = Math.abs(wrapA(dir - ideal)) * 57.3;
+        if (d < 90) errs.push(d);
+      }
+    }
+    out.shotsIn3s = shots;
+    out.aimErrorDeg = errs.length ? Math.round(errs.reduce(function (x, y) { return x + y; }, 0) / errs.length) : -1;
+    out.maxAimErrorDeg = errs.length ? Math.round(Math.max.apply(null, errs)) : -1;
+
+    /* now hide behind a building: he must hold fire */
+    var hide = null;
+    for (var gx = -260; gx <= 260 && !hide; gx += 20) {
+      for (var gy = -260; gy <= 260 && !hide; gy += 20) {
+        var hx = e0.x + gx, hy = e0.y + gy;
+        if (Math.hypot(gx, gy) > 240 || Math.hypot(gx, gy) < 70) continue;
+        if (G.circleBlocked(G.world, hx, hy, 6)) continue;
+        if (!G.gangsHasLine(e0.x, e0.y, hx, hy)) hide = { x: hx, y: hy };
+      }
+    }
+    out.hidBehindBuilding = !!hide;
+    if (hide) {
+      player.x = hide.x; player.y = hide.y;
+      e0.cool = 0.1;
+      var seen2 = {}, fired = 0;
+      for (i = 0; i < 240; i++) {
+        S.health = 100;
+        tick(1 / 60);
+        var bs2 = G.gangsBullets();
+        for (var q2 = 0; q2 < bs2.length; q2++) {
+          var b2 = bs2[q2];
+          if (b2.team === 'gang' && b2.owner === e0 && !seen2[b2.id]) { seen2[b2.id] = 1; fired++; }
+        }
+      }
+      out.shotsWhileHidden = fired;
+      out.stillNoLine = !G.gangsHasLine(e0.x, e0.y, player.x, player.y);
+    }
+    document.title = 'PLAYTEST4 ' + JSON.stringify(out);
+    return out;
+  }
+  G.playtest4 = playtest4;
+  G.playtest3 = playtest3;
   G.playtest2 = playtest2;
 
 
@@ -1042,22 +1289,31 @@
     player.y = (rect.y0 + rect.y1) / 2;
     G.gangsRecruit(); G.gangsRecruit();
     S.money = 940;
-    /* pull four of the zone's fighters in close so the fight reads on screen */
     var en = G.gangsEnemiesRef();
+
+    /* let the camera settle on the player first */
+    for (var w0 = 0; w0 < 55; w0++) tick(1 / 60);
+
+    /* then bring the fight close so it reads on screen */
     var placed = 0;
     for (var i = 0; i < en.length && placed < 4; i++) {
       if (en[i].dead || en[i].zone !== 0) continue;
       var a = (placed / 4) * 6.283 + 0.4;
-      en[i].x = player.x + Math.cos(a) * (52 + placed * 9);
-      en[i].y = player.y + Math.sin(a) * (46 + placed * 7);
+      en[i].x = player.x + Math.cos(a) * (52 + placed * 8);
+      en[i].y = player.y + Math.sin(a) * (44 + placed * 6);
       en[i].alert = 4; en[i].ax = player.x; en[i].ay = player.y;
-      en[i].cool = 0.2 + placed * 0.15;
+      en[i].cool = 0.02; en[i].aim = 0.9;
+      if (placed === 0) en[i].hp = 6;
       placed++;
     }
-    for (var k = 0; k < 12; k++) tick(1 / 60);
     input.fire = true;
-    for (var q = 0; q < 40; q++) tick(1 / 60);
-    S.health = 78;
+    for (var q = 0; q < 3; q++) tick(1 / 60);
+    /* second volley so every muzzle flash is lit in the captured frame */
+    for (var z3 = 0; z3 < en.length; z3++) if (!en[z3].dead && en[z3].zone === 0) en[z3].cool = 0;
+    S.fireCool = 0;
+    for (var q2 = 0; q2 < 2; q2++) tick(1 / 60);
+    S.health = 74;
+    window.__frozen = true;          /* hold this exact frame for the screenshot */
   }
 
   function sceneOwned() {
@@ -1068,6 +1324,7 @@
     G.gangsRecruit(); G.gangsRecruit();
     S.money = 640;
     for (var i = 0; i < 60; i++) tick(1 / 60);
+    window.__frozen = true;
   }
 
   window.onerror = function (m, src, ln) { window.__err = m + ' @' + (src || '') + ':' + ln; };
@@ -1099,6 +1356,16 @@
     if (q.indexOf('playtest=2') >= 0) {
       setTimeout(function () {
         try { playtest2(); } catch (e) { document.title = 'PLAYTEST2-ERR ' + e.message + ' | ' + (e.stack || '').slice(0, 160); }
+      }, 300);
+    }
+    if (q.indexOf('playtest=4') >= 0) {
+      setTimeout(function () {
+        try { playtest4(); } catch (e) { document.title = 'PLAYTEST4-ERR ' + e.message + ' | ' + (e.stack || '').slice(0, 140); }
+      }, 300);
+    }
+    if (q.indexOf('playtest=3') >= 0) {
+      setTimeout(function () {
+        try { playtest3(); } catch (e) { document.title = 'PLAYTEST3-ERR ' + e.message + ' | ' + (e.stack || '').slice(0, 140); }
       }, 300);
     }
     if (q.indexOf('selftest=1') >= 0) {
