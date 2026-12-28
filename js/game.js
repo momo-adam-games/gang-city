@@ -975,6 +975,7 @@
       if (probe > bestD) { bestD = probe; bestA = a * Math.PI / 4; }
     }
     player.x = px0; player.y = py0;
+    G.gangsCalm = true;                 /* test only: pause combat while measuring the follow */
     input.x = Math.cos(bestA); input.y = Math.sin(bestA);
     for (var i = 0; i < 240; i++) tick(1 / 60);
     input.x = 0; input.y = 0;
@@ -986,6 +987,8 @@
     for (var s2 = 0; s2 < 120; s2++) tick(1 / 60);
     var c2 = G.gangsState().crew[0];
     out.crewDistSettled = c2 ? Math.round(Math.hypot(c2.x - player.x, c2.y - player.y)) : -1;
+    out.crewAlive = !!c2;
+    G.gangsCalm = false;
 
     /* 3) fight inside a gang zone until it is ours */
     var zone = null, zl = G.gangsState().zones;
