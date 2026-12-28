@@ -11,7 +11,7 @@
   var OWNER = [0, 1, 2, 0, 1, 2];
   var YOU = { name: 'عصابتك', color: '#ffcf6a', light: '#ffe6a8', dark: '#a8801f' };
 
-  var zones = [], enemies = [], crew = [], bullets = [];
+  var zones = [], enemies = [], crew = [], bullets = [], marks = [], bulletSeq = 0;
   var incomeTimer = 0;
   var MAP = 1600;
   var MAX_CREW = 4;
@@ -27,7 +27,7 @@
 
   G.initGangs = function (W, saved) {
     MAP = G.MAP_PX;
-    zones.length = 0; enemies.length = 0; crew.length = 0; bullets.length = 0;
+    zones.length = 0; enemies.length = 0; crew.length = 0; bullets.length = 0; marks.length = 0;
     incomeTimer = 0;
     var cols = 3, rows = 2;
     for (var r = 0; r < rows; r++) {
@@ -138,11 +138,15 @@
 
   function shootFrom(from, target, team, spread) {
     var a = Math.atan2(target.y - from.y, target.x - from.x) + (Math.random() - 0.5) * spread;
+    from.flash = 0.09;
+    from.heading = a;
     bullets.push({
-      x: from.x + Math.cos(a) * 7, y: from.y + Math.sin(a) * 7,
-      vx: Math.cos(a) * 190, vy: Math.sin(a) * 190,
+      id: ++bulletSeq, owner: from,
+      x: from.x + Math.cos(a) * 8, y: from.y + Math.sin(a) * 8,
+      vx: Math.cos(a) * 210, vy: Math.sin(a) * 210,
       life: 1.3, dmg: team === 'gang' ? 5 : 12, team: team
     });
+    if (G.sfx && dist(from.x, from.y, G.player.x, G.player.y) < 560) G.sfx('shot');
   }
 
   function moveEnt(W, e, tx, ty, step) {
@@ -161,6 +165,18 @@
       else if (!G.circleBlocked(W, e.x, sy2, 5)) { e.y = sy2; moved = true; }
     }
     e.heading = a;
+  }
+
+  function hasLine(W, x0, y0, x1, y1) {
+    var dx = x1 - x0, dy = y1 - y0;
+    var len = Math.sqrt(dx * dx + dy * dy);
+    if (len < 4) return true;
+    var steps = Math.ceil(len / 9);
+    for (var i = 1; i < steps; i++) {
+      var t = i / steps;
+      if (G.circleBlocked(W, x0 + dx * t, y0 + dy * t, 1)) return false;
+    }
+    return true;
   }
 
   function nearestFoe(W, from, list) {
@@ -185,6 +201,7 @@
       e = enemies[i];
       if (e.dead) { e.dead += dt; continue; }
       e.hit = Math.max(0, e.hit - dt);
+      e.flash = Math.max(0, (e.flash || 0) - dt);
       e.phase += dt * 4;
 
       /* gunfire within earshot pulls them in */
@@ -194,7 +211,7 @@
       }
 
       var target = null, bd = 1e9;
-      if (!player.car && !G.gangsCalm) {
+      if (!G.gangsCalm) {
         var dp = dist(e.x, e.y, player.x, player.y);
         /* inside his zone every defender converges: no hiding in a far corner */
         var invaded = invZone && invZone.id === e.zone;
@@ -211,11 +228,16 @@
       if (target) {
         e.heading = Math.atan2(target.y - e.y, target.x - e.x);
         e.cool -= dt;
-        if (e.cool <= 0 && bd < 150) {
-          shootFrom(e, target, 'gang', 0.22);
+        /* he only fires with a clear line, and he settles his aim while he has you */
+        var los = hasLine(W, e.x, e.y, target.x, target.y);
+        e.aim = los ? Math.min(1, (e.aim === undefined ? 0.2 : e.aim) + dt * 1.5)
+                    : Math.max(0, (e.aim || 0) - dt * 2);
+        if (e.cool <= 0 && bd < 260 && los) {
+          /* first shot is loose, then the spread tightens on you */
+          shootFrom(e, target, 'gang', 0.34 - 0.28 * e.aim);
           e.alert = 0;
           e.ax = target.x; e.ay = target.y;
-          e.cool = 1.3 + Math.random() * 0.6;
+          e.cool = 0.85 + Math.random() * 0.45;
         }
         if (bd > 78) {
           moveEnt(W, e, target.x, target.y, 46 * dt);
@@ -248,6 +270,7 @@
       var m = crew[i];
       if (m.dead) { m.dead += dt; continue; }
       m.hit = Math.max(0, m.hit - dt);
+      m.flash = Math.max(0, (m.flash || 0) - dt);
       m.phase += dt * 5;
 
       var foe = G.gangsCalm ? null : nearestFoe(W, m, enemies);
@@ -306,13 +329,19 @@
       var b = bullets[i];
       b.life -= dt;
       b.x += b.vx * dt; b.y += b.vy * dt;
-      var gone = b.life <= 0;
-      if (!gone && G.circleBlocked(W, b.x, b.y, 1)) gone = true;
+      var gone = b.life <= 0, hitWall = false;
+      if (!gone && G.circleBlocked(W, b.x, b.y, 1)) { gone = true; hitWall = true; }
+      if (hitWall && marks.length < 70) marks.push({ x: b.x, y: b.y, t: 1 });
       if (!gone) {
         if (b.team === 'gang') {
           if (!player.car && dist(b.x, b.y, player.x, player.y) < 8) {
             S.health -= b.dmg; gone = true;
             player.hurt = 0.3;
+            if (G.sfx) G.sfx('hurt');
+            if (G.onPlayerHit) G.onPlayerHit();
+          } else if (player.car && dist(b.x, b.y, player.car.x, player.car.y) < 15) {
+            S.health -= b.dmg * 0.6; gone = true;
+            player.hurt = 0.25; player.car.hit = 0.2;
             if (G.onPlayerHit) G.onPlayerHit();
           } else {
             for (var q = 0; q < crew.length; q++) {
@@ -400,6 +429,10 @@
 
   G.freeSpotTest = function (x, y) { return freeSpot(G.world, x, y); };
 
+  G.gangsHasLine = function (x0, y0, x1, y1) { return hasLine(G.world, x0, y0, x1, y1); };
+  G.gangsBullets = function () { return bullets; };
+  G.gangsEnemiesRef2 = function () { return enemies; };
+
   G.gangsZoneRect = function (id) {
     for (var i = 0; i < zones.length; i++) if (zones[i].id === id) return zones[i];
     return null;
@@ -483,6 +516,21 @@
     /* gun */
     ctx.fillStyle = '#20242b';
     ctx.fillRect(2.6, -4.4, 6, 1.8);
+    /* muzzle flash */
+    if (!e.dead && e.flash > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, e.flash * 11);
+      ctx.fillStyle = '#ffe9a8';
+      ctx.beginPath();
+      ctx.moveTo(8.6, -3.5);
+      ctx.lineTo(15.5, -5.6);
+      ctx.lineTo(13.2, -3.5);
+      ctx.lineTo(15.5, -1.4);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,190,90,0.55)';
+      ctx.beginPath(); ctx.arc(9, -3.5, 3.4, 0, 6.283); ctx.fill();
+      ctx.restore();
+    }
     /* head */
     ctx.fillStyle = e.hit > 0 ? '#ffffff' : '#d8a071';
     ctx.fillRect(-2.3, -10, 4.6, 4.4);
@@ -514,16 +562,31 @@
     }
   };
 
-  G.gangsDrawBullets = function (ctx) {
+  G.gangsDrawBullets = function (ctx, dt) {
     ctx.save();
+    /* bullet holes on the walls */
+    for (var k = marks.length - 1; k >= 0; k--) {
+      var mk = marks[k];
+      mk.t -= (dt || 0.016) * 0.35;
+      if (mk.t <= 0) { marks.splice(k, 1); continue; }
+      ctx.globalAlpha = Math.min(0.75, mk.t);
+      ctx.fillStyle = '#1a1d22';
+      ctx.fillRect(mk.x - 1.5, mk.y - 1.5, 3, 3);
+      ctx.globalAlpha = Math.min(0.5, mk.t) * 0.8;
+      ctx.fillStyle = '#8a7a5a';
+      ctx.fillRect(mk.x - 0.7, mk.y - 0.7, 1.4, 1.4);
+    }
+    ctx.globalAlpha = 1;
     for (var i = 0; i < bullets.length; i++) {
       var b = bullets[i];
       ctx.strokeStyle = b.team === 'gang' ? 'rgba(255,150,90,0.95)' : 'rgba(255,235,150,0.95)';
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.moveTo(b.x, b.y);
-      ctx.lineTo(b.x - b.vx * 0.022, b.y - b.vy * 0.022);
+      ctx.lineTo(b.x - b.vx * 0.030, b.y - b.vy * 0.030);
       ctx.stroke();
+      ctx.fillStyle = '#fff6d0';
+      ctx.fillRect(b.x - 1, b.y - 1, 2, 2);
     }
     ctx.restore();
   };
