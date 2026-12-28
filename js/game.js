@@ -933,8 +933,9 @@
       for (i = 0; i < 75; i++) tick(1 / 60);
       window.dispatchEvent(new MouseEvent('mouseup', {}));
       for (i = 0; i < 15; i++) tick(1 / 60);
-      out.speed = Math.round(player.car.speed);
-      out.moved = Math.round(Math.hypot(player.car.x - cx0, player.car.y - cy0));
+      out.speed = player.car ? Math.round(player.car.speed) : -1;
+      out.moved = player.car ? Math.round(Math.hypot(player.car.x - cx0, player.car.y - cy0)) : -1;
+      out.carKept = !!player.car;
     }
     out.ok = !!out.inCar && !!out.stolen && out.speed > 20;
     document.title = 'PLAYTEST ' + JSON.stringify(out);
@@ -981,6 +982,10 @@
     out.playerWalked = Math.round(Math.hypot(player.x - px0, player.y - py0));
     out.crewMoved = before && after ? Math.round(Math.hypot(after.x - before.x, after.y - before.y)) : -1;
     out.crewDistToPlayer = after ? Math.round(Math.hypot(after.x - player.x, after.y - player.y)) : -1;
+    /* stand still for 2s: he should close the gap */
+    for (var s2 = 0; s2 < 120; s2++) tick(1 / 60);
+    var c2 = G.gangsState().crew[0];
+    out.crewDistSettled = c2 ? Math.round(Math.hypot(c2.x - player.x, c2.y - player.y)) : -1;
 
     /* 3) fight inside a gang zone until it is ours */
     var zone = null, zl = G.gangsState().zones;
