@@ -194,16 +194,18 @@
       }
 
       var target = null, bd = 1e9;
-      if (!player.car) {
+      if (!player.car && !G.gangsCalm) {
         var dp = dist(e.x, e.y, player.x, player.y);
         /* inside his zone every defender converges: no hiding in a far corner */
         var invaded = invZone && invZone.id === e.zone;
         if (dp < 165 || (invaded && dp < 720)) { target = player; bd = dp; }
       }
-      for (var c = 0; c < crew.length; c++) {
-        if (crew[c].dead) continue;
-        var dc = dist(e.x, e.y, crew[c].x, crew[c].y);
-        if (dc < 165 && dc < bd) { target = crew[c]; bd = dc; }
+      if (!G.gangsCalm) {
+        for (var c = 0; c < crew.length; c++) {
+          if (crew[c].dead) continue;
+          var dc = dist(e.x, e.y, crew[c].x, crew[c].y);
+          if (dc < 165 && dc < bd) { target = crew[c]; bd = dc; }
+        }
       }
 
       if (target) {
@@ -248,7 +250,7 @@
       m.hit = Math.max(0, m.hit - dt);
       m.phase += dt * 5;
 
-      var foe = nearestFoe(W, m, enemies);
+      var foe = G.gangsCalm ? null : nearestFoe(W, m, enemies);
       if (foe && foe.d < 130) {
         m.heading = Math.atan2(foe.e.y - m.y, foe.e.x - m.x);
         m.cool -= dt;
