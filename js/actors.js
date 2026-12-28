@@ -435,6 +435,18 @@
     c.fillStyle = '#1c232c';
     c.fillRect(-2.6, -10.6, 5.2, 2.2);
     c.fillRect(-2.6, -8.8, 5.2, 0.8);
+    /* gun + muzzle flash, pointed where he aims */
+    if (p.flash > 0) {
+      c.save();
+      c.rotate(p.heading);
+      c.fillStyle = 'rgba(255,240,180,' + Math.min(1, p.flash * 11).toFixed(2) + ')';
+      c.beginPath();
+      c.moveTo(5.5, -2.4); c.lineTo(14, -4.6); c.lineTo(11.4, -2.4); c.lineTo(14, -0.2);
+      c.closePath(); c.fill();
+      c.fillStyle = 'rgba(255,190,90,' + (Math.min(1, p.flash * 9) * 0.6).toFixed(2) + ')';
+      c.beginPath(); c.arc(6, -2.4, 3, 0, 6.283); c.fill();
+      c.restore();
+    }
     c.restore();
   };
 
